@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Dashboard</title>
+<style>
+#intro{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0d11;transition:opacity .8s;cursor:pointer}
+#intro .hi{font:600 clamp(28px,7vw,64px) system-ui;color:#e6e8ee;letter-spacing:.02em;border-right:3px solid var(--acc,#60a5fa);padding-right:6px;white-space:nowrap;overflow:hidden;width:0;animation:type 1.6s steps(12) .3s forwards,blink .6s step-end infinite}
+#intro .sub{margin-top:14px;color:#8a91a0;font-size:13px;opacity:0;animation:fade .8s 2s forwards}
+#intro.hide{opacity:0;pointer-events:none}
+@keyframes type{to{width:var(--w)}}
+@keyframes blink{50%{border-color:transparent}}
+@keyframes fade{to{opacity:1}}
+:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--txt:#e6e8ee;--mut:#8a91a0;--green:#22c55e;--red:#ef4444;--amber:#f59e0b;--acc:#60a5fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}
+h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+main{display:grid;gap:12px;padding:12px;grid-template-columns:1fr}
+@media(min-width:900px){main{grid-template-columns:repeat(12,1fr)}
+  .s-kpi{grid-column:span 3}.s-eq{grid-column:span 8}.s-rules{grid-column:span 4}.s-form{grid-column:span 4}.s-log{grid-column:span 8}}
+.card{background:rgba(23,26,33,.42);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px;box-shadow:0 8px 32px rgba(0,0,0,.35);transition:transform .25s}
+.card:hover{transform:translateY(-3px)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:900px){.kpis{grid-template-columns:1fr 1fr}}
+.kpi .v{font-size:22px;font-weight:700}
+.kpi .l{color:var(--mut);font-size:12px}
+.pos{color:var(--green)}.neg{color:var(--red)}
+canvas{width:100%;height:220px;display:block}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:8px}
+input,select,textarea{width:100%;margin-top:3px;padding:8px;background:#0f1115;color:var(--txt);border:1px solid var(--line);border-radius:8px;font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{background:var(--acc);color:#0b1220;border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--mut);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--red);border:1px solid var(--line);padding:4px 8px;font-weight:400}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:4px 0 10px}
+.bar>i{display:block;height:100%;background:var(--green)}
+.bar>i.warn{background:var(--amber)}.bar>i.bad{background:var(--red)}
+.chk{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:13px}
+.chk.ok::before{content:"✓";color:var(--green)}
+.chk.no::before{content:"✗";color:var(--red)}
+.chk.wait::before{content:"•";color:var(--amber)}
+.chk::before{width:14px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:600;font-size:12px}
+.wrap{overflow-x:auto}
+.tag{padding:2px 6px;border-radius:6px;font-size:11px;background:var(--line)}
+.muted{color:var(--mut);font-size:12px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.dow{text-align:center;color:var(--mut);font-size:11px;padding:4px}
+.day{min-height:56px;border-radius:10px;padding:6px;background:rgba(255,255,255,.04);border:1px solid var(--line);cursor:pointer;font-size:12px;display:flex;flex-direction:column;justify-content:space-between}
+.day b{font-weight:600}
+.day span{font-weight:700}
+.day.win{background:rgba(34,197,94,.22)}
+.day.loss{background:rgba(239,68,68,.22)}
+.day.sel{outline:2px solid var(--acc)}
+.cal-nav{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+@media(min-width:900px){.s-cal{grid-column:span 12}}
+</style>
+</head>
+<body>
+<div id="intro" onclick="hideIntro()">
+  <div class="hi" id="hiText" style="--w:11ch">Hello, Florin</div>
+  <div class="sub">click pentru a intra</div>
+</div>
+<header>
+  <h1>Trading Dashboard</h1>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <select id="pairFilter" onchange="render()" style="width:auto">
+      <option value="ALL">Toate perechile</option><option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>ETHUSD</option>
+    </select>
+    <button class="ghost" onclick="document.getElementById('bgf').click()">Fundal</button>
+    <input type="file" id="bgf" accept="image/*" style="display:none" onchange="setBg(event)">
+    <button class="ghost" onclick="exportData()">Export</button>
+    <button class="ghost" onclick="document.getElementById('imp').click()">Import</button>
+    <input type="file" id="imp" accept=".json" style="display:none" onchange="importData(event)">
+  </div>
+</header>
+
+<main>
+  <section class="card s-kpi">
+    <h2>Cont</h2>
+    <div class="row">
+      <label>Balanță start ($)<input type="number" id="startBal" step="any" onchange="saveSettings()"></label>
+      <label>Risc max/trade (%)<input type="number" id="riskPct" step="0.1" value="1" onchange="saveSettings()"></label>
+    </div>
+    <div class="muted">Balanță curentă: <b id="curBal">-</b></div>
+  </section>
+
+  <section class="card s-kpi" style="grid-column:auto">
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="kNet">0</div><div class="l">P&amp;L net ($)</div></div>
+      <div class="kpi"><div class="v" id="kWin">0%</div><div class="l">Win rate</div></div>
+      <div class="kpi"><div class="v" id="kR">0</div><div class="l">R mediu</div></div>
+      <div class="kpi"><div class="v" id="kPF">-</div><div class="l">Profit factor</div></div>
+    </div>
+  </section>
+
+  <section class="card s-eq">
+    <h2>Curba de capital</h2>
+    <canvas id="eq"></canvas>
+  </section>
+
+  <section class="card s-rules">
+    <h2>Reguli de azi / săptămâna</h2>
+    <div class="muted" id="lblDay">Pierdere zi</div>
+    <div class="bar"><i id="bDay"></i></div>
+    <div class="muted" id="lblWeek">Pierdere săptămână</div>
+    <div class="bar"><i id="bWeek"></i></div>
+    <div class="muted">Trade-uri azi (max 2)</div>
+    <div class="bar"><i id="bTrades"></i></div>
+    <div id="rulesList"></div>
+  </section>
+
+  <section class="card s-form">
+    <h2>Trade nou</h2>
+    <div class="row">
+      <label>Data<input type="date" id="fDate"></label>
+      <label>Ora<input type="time" id="fTime"></label>
+    </div>
+    <div class="row">
+      <label>Pereche<select id="fPair"><option>XAUUSD</option><option>EURUSD</option><option>GBPUSD</option><option>ETHUSD</option></select></label>
+      <label>Direcție<select id="fDir"><option>Long</option><option>Short</option></select></label>
+    </div>
+    <div class="row">
+      <label>Risc<div style="display:flex;gap:6px"><input type="number" id="fRisk" step="any" placeholder="ex: 20"><select id="fRiskMode" style="width:auto"><option value="usd">$</option><option value="pct">%</option></select></div></label>
+      <label>R <span class="muted">(opțional, se calculează)</span><input type="number" id="fR" step="0.1" placeholder="ex: 1.2"></label>
+    </div>
+    <div class="row">
+      <label>Rezultat ($) <span class="muted">(ex: 12 sau -10)</span><input type="number" id="fPnl" step="any"></label>
+      <label>Setup<input id="fSetup" placeholder="ex: PDH sweep + FVG"></label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="fRules" checked style="width:auto;margin-right:6px">Respectat planul</label>
+      <label><input type="checkbox" id="fCooldown" style="width:auto;margin-right:6px">Trade după pierdere</label>
+    </div>
+    <label>Note<textarea id="fNote" rows="2"></textarea></label>
+    <button onclick="addTrade()">Adaugă trade</button>
+  </section>
+
+  <section class="card s-cal">
+    <h2>Calendar</h2>
+    <div class="cal-nav">
+      <button class="ghost" onclick="shiftMonth(-1)">‹</button>
+      <b id="calTitle" style="min-width:160px;text-transform:capitalize"></b>
+      <button class="ghost" onclick="shiftMonth(1)">›</button>
+      <button class="ghost" onclick="calRef=new Date();render()">Azi</button>
+      <span class="muted" id="selInfo"></span>
+    </div>
+    <div class="cal-grid" id="cal"></div>
+    <div class="muted">Apasă o zi ca să filtrezi jurnalul pe ea. Apasă din nou ca să anulezi.</div>
+  </section>
+
+  <section class="card s-log">
+    <h2>Jurnal</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Data</th><th>Ora</th><th>Pereche</th><th>Dir</th><th>R</th><th>Risc</th><th>P&amp;L</th><th>Setup</th><th>Plan</th><th></th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+    </div>
+    <div class="muted" id="empty"></div>
+  </section>
+</main>
+
+<script>
+const KEY = "tradingDashboard.v1";
+let state = { settings: { startBal: 0, riskPct: 1 }, trades: [] };
+
+function load(){ try{ const s = localStorage.getItem(KEY); if(s) state = JSON.parse(s); }catch(e){} }
+function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+
+function saveSettings(){
+  state.settings.startBal = parseFloat(document.getElementById("startBal").value) || 0;
+  state.settings.riskPct = parseFloat(document.getElementById("riskPct").value) || 1;
+  persist(); render();
+}
+
+function addTrade(){
+  const r = parseFloat(document.getElementById("fR").value);
+  const pnl = parseFloat(document.getElementById("fPnl").value);
+  if(isNaN(r) && isNaN(pnl)){ alert("Introdu R sau P&L."); return; }
+  const t = {
+    id: Date.now(),
+    date: document.getElementById("fDate").value || new Date().toISOString().slice(0,10),
+    time: document.getElementById("fTime").value || "",
+    pair: document.getElementById("fPair").value,
+    dir: document.getElementById("fDir").value,
+    riskVal: parseFloat(document.getElementById("fRisk").value) || 0,
+    riskMode: document.getElementById("fRiskMode").value,
+    r: isNaN(r) ? null : r,
+    pnl: isNaN(pnl) ? null : pnl,
+    setup: document.getElementById("fSetup").value.trim(),
+    note: document.getElementById("fNote").value.trim(),
+    plan: document.getElementById("fRules").checked,
+    afterLoss: document.getElementById("fCooldown").checked
+  };
+  state.trades.push(t);
+  state.trades.sort((a,b)=> (a.date+a.time).localeCompare(b.date+b.time));
+  persist();
+  ["fR","fPnl","fSetup","fNote"].forEach(id=>document.getElementById(id).value="");
+  render();
+}
+
+function delTrade(id){
+  if(!confirm("Ștergi trade-ul?")) return;
+  state.trades = state.trades.filter(t=>t.id!==id); persist(); render();
+}
+
+// P&L în $ : dacă lipsește, estimăm din R și riscul în $
+function riskUsdOf(t, bal){
+  const mode = t.riskMode || "pct";            // trade-urile vechi sunt în %
+  const val = t.riskVal ?? t.risk ?? 1;
+  return mode==="usd" ? val : bal*val/100;
+}
+function tradePnl(t, balanceAtTime){
+  if(t.pnl!==null) return t.pnl;
+  if(t.r!==null) return t.r * riskUsdOf(t, balanceAtTime);
+  return 0;
+}
+
+function computeSeries(filter){
+  let bal = state.settings.startBal || 0;
+  const all = state.trades.map(t=>{
+    const before = bal;
+    const p = tradePnl(t, bal);
+    bal += p;
+    const ru = riskUsdOf(t, before);
+    const r = t.r!==null ? t.r : (ru>0 && t.pnl!==null ? t.pnl/ru : null);
+    return {...t, r, pnlUsd:p, balAfter:bal, riskUsd:ru, riskPct: before ? ru/before*100 : 0};
+  });
+  return (!filter || filter==="ALL") ? all : all.filter(t=>t.pair===filter);
+}
+
+function stats(list){
+  const n = list.length;
+  const wins = list.filter(t=>t.pnlUsd>0);
+  const losses = list.filter(t=>t.pnlUsd<0);
+  const gp = wins.reduce((a,t)=>a+t.pnlUsd,0);
+  const gl = Math.abs(losses.reduce((a,t)=>a+t.pnlUsd,0));
+  const rs = list.filter(t=>t.r!==null).map(t=>t.r);
+  return {
+    n, net: list.reduce((a,t)=>a+t.pnlUsd,0),
+    win: n? wins.length/n*100 : 0,
+    rAvg: rs.length? rs.reduce((a,b)=>a+b,0)/rs.length : 0,
+    pf: gl>0 ? gp/gl : (gp>0 ? Infinity : 0)
+  };
+}
+
+function fmt(n){ return (n>=0?"+":"") + n.toFixed(2); }
+
+function render(){
+  const all = computeSeries();
+  const pf = document.getElementById("pairFilter").value;
+  const series = computeSeries(pf);
+  const s = stats(series);
+  const start = state.settings.startBal || 0;
+  const cur = all.length ? all[all.length-1].balAfter : start;
+
+  document.getElementById("startBal").value = start || "";
+  document.getElementById("riskPct").value = state.settings.riskPct;
+  document.getElementById("curBal").textContent = "$" + cur.toFixed(2);
+  if(!document.getElementById("fDate").value) document.getElementById("fDate").value = new Date().toISOString().slice(0,10);
+
+  const kNet = document.getElementById("kNet");
+  kNet.textContent = fmt(s.net); kNet.className = "v " + (s.net>=0?"pos":"neg");
+  document.getElementById("kWin").textContent = s.win.toFixed(0) + "%";
+  document.getElementById("kR").textContent = (s.rAvg>=0?"+":"") + s.rAvg.toFixed(2) + "R";
+  document.getElementById("kPF").textContent = s.pf===Infinity ? "∞" : s.pf.toFixed(2);
+
+  { const series = all; // reguli se aplică pe toate perechile
+  // Reguli
+  const today = new Date().toISOString().slice(0,10);
+  const weekAgo = new Date(Date.now()-6*864e5).toISOString().slice(0,10);
+  const dayLoss = -series.filter(t=>t.date===today && t.pnlUsd<0).reduce((a,t)=>a+t.pnlUsd,0);
+  const weekLoss = -series.filter(t=>t.date>=weekAgo && t.pnlUsd<0).reduce((a,t)=>a+t.pnlUsd,0);
+  const dayPct = state.settings.riskPct * 2;   // zi = 2 × risc max/trade
+  const weekPct = state.settings.riskPct * 5;  // săptămână = 5 × risc max/trade
+  const dayLim = start*dayPct/100, weekLim = start*weekPct/100;
+  document.getElementById("lblDay").textContent = `Pierdere zi (limită ${dayPct.toFixed(2)}%)`;
+  document.getElementById("lblWeek").textContent = `Pierdere săptămână (limită ${weekPct.toFixed(2)}%)`;
+  const todayTrades = series.filter(t=>t.date===today).length;
+
+  setBar("bDay", dayLim? dayLoss/dayLim*100 : 0);
+  setBar("bWeek", weekLim? weekLoss/weekLim*100 : 0);
+  setBar("bTrades", todayTrades/2*100);
+
+  const lastTodayLoss = series.filter(t=>t.date===today).slice(-1)[0];
+  const rl = [];
+  rl.push(todayTrades<2 ? ["ok", `Trade-uri azi: ${todayTrades}/2`] : ["no", `Limită trade-uri atinsă (${todayTrades}/2)`]);
+  rl.push(dayLoss<dayLim ? ["ok", `Pierdere zi: $${dayLoss.toFixed(2)} / $${dayLim.toFixed(2)}`] : ["no", "Limită zilnică atinsă. Oprești ziua."]);
+  rl.push(weekLoss<weekLim ? ["ok", `Pierdere 7 zile: $${weekLoss.toFixed(2)} / $${weekLim.toFixed(2)}`] : ["no", "Limită săptămânală atinsă. Stop până la săptămâna viitoare."]);
+  const badRisk = series.filter(t=>t.riskPct>state.settings.riskPct+0.001).length;
+  rl.push(badRisk===0 ? ["ok","Riscul respectă limita setată"] : ["no", `${badRisk} trade(uri) cu risc peste limită`]);
+  const lastRule = series.slice(-1)[0];
+  rl.push(lastRule && lastRule.afterLoss ? ["wait","Ultimul trade a fost după pierdere: pauză 30 min"] : ["ok","Fără trade de răzbunare recent"]);
+  document.getElementById("rulesList").innerHTML = rl.map(([c,t])=>`<div class="chk ${c}">${t}</div>`).join(""); }
+
+  // Jurnal
+  const shown = selDay ? series.filter(t=>t.date===selDay) : series;
+  document.getElementById("selInfo").textContent = selDay ? `Filtru: ${selDay}` : "";
+  const rows = [...shown].reverse().map(t=>`
+    <tr>
+      <td>${t.date}</td><td>${t.time||""}</td><td>${t.pair}</td><td>${t.dir}</td>
+      <td class="${(t.r||0)>=0?'pos':'neg'}">${t.r===null?"-":(t.r>=0?"+":"")+t.r}</td>
+      <td>$${t.riskUsd.toFixed(2)} <span class="muted">(${t.riskPct.toFixed(2)}%)</span></td>
+      <td class="${t.pnlUsd>=0?'pos':'neg'}">${fmt(t.pnlUsd)}</td>
+      <td>${t.setup||""}<div class="muted">${t.note||""}</div></td>
+      <td>${t.plan?'<span class="tag">da</span>':'<span class="tag" style="color:var(--red)">nu</span>'}</td>
+      <td><button class="danger" onclick="delTrade(${t.id})">×</button></td>
+    </tr>`).join("");
+  document.getElementById("log").innerHTML = rows;
+  document.getElementById("empty").textContent = series.length ? "" : "Niciun trade încă. Adaugă primul din formular.";
+
+  drawEquity(all, start);
+  renderCal(series);
+}
+
+function setBar(id, pct){
+  const el = document.getElementById(id);
+  const p = Math.max(0, Math.min(100, pct));
+  el.style.width = p + "%";
+  el.className = p>=100 ? "bad" : p>=60 ? "warn" : "";
+}
+
+function drawEquity(series, start){
+  const c = document.getElementById("eq");
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  c.width = w*dpr; c.height = h*dpr;
+  const g = c.getContext("2d");
+  g.setTransform(dpr,0,0,dpr,0,0);
+  g.clearRect(0,0,w,h);
+  const pts = [start, ...series.map(t=>t.balAfter)];
+  if(pts.length<2){ g.fillStyle="#8a91a0"; g.fillText("Fără date", 10, 20); return; }
+  const min = Math.min(...pts), max = Math.max(...pts);
+  const pad = (max-min)||1;
+  const x = i => 10 + i*(w-20)/(pts.length-1);
+  const y = v => h-10 - (v-min)/pad*(h-20);
+  g.strokeStyle="#262b36"; g.beginPath(); g.moveTo(0,y(start)); g.lineTo(w,y(start)); g.stroke();
+  g.strokeStyle="#60a5fa"; g.lineWidth=2; g.beginPath();
+  pts.forEach((v,i)=> i? g.lineTo(x(i),y(v)) : g.moveTo(x(i),y(v)));
+  g.stroke();
+  g.fillStyle="#8a91a0"; g.font="11px system-ui";
+  g.fillText("$"+max.toFixed(0), 10, 12);
+  g.fillText("$"+min.toFixed(0), 10, h-2);
+}
+
+function exportData(){
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "trading-backup-" + new Date().toISOString().slice(0,10) + ".json";
+  a.click();
+}
+function importData(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ev => { try{ state = JSON.parse(ev.target.result); persist(); render(); }catch(err){ alert("Fișier invalid"); } };
+  r.readAsText(f);
+}
+
+let calRef = new Date();
+let selDay = null;
+function ymd(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function shiftMonth(n){ calRef = new Date(calRef.getFullYear(), calRef.getMonth()+n, 1); render(); }
+function pickDay(s){ selDay = (selDay===s) ? null : s; render(); }
+function renderCal(list){
+  const y = calRef.getFullYear(), m = calRef.getMonth();
+  document.getElementById("calTitle").textContent = calRef.toLocaleDateString("ro-RO",{month:"long",year:"numeric"});
+  const byDay = {};
+  list.forEach(t=>{ byDay[t.date] = (byDay[t.date]||0) + t.pnlUsd; });
+  const offset = (new Date(y,m,1).getDay()+6)%7;   // săptămâna începe luni
+  const days = new Date(y,m+1,0).getDate();
+  let html = ["L","M","M","J","V","S","D"].map(n=>`<div class="dow">${n}</div>`).join("");
+  for(let i=0;i<offset;i++) html += `<div></div>`;
+  for(let d=1; d<=days; d++){
+    const s = ymd(new Date(y,m,d));
+    const v = byDay[s];
+    const cls = v===undefined ? "" : (v>=0 ? "win" : "loss");
+    const sel = selDay===s ? " sel" : "";
+    html += `<div class="day ${cls}${sel}" onclick="pickDay('${s}')"><b>${d}</b>${v===undefined ? "" : `<span class="${v>=0?'pos':'neg'}">${fmt(v)}</span>`}</div>`;
+  }
+  document.getElementById("cal").innerHTML = html;
+}
+
+function applyBg(){
+  const b = state.settings.bg;
+  document.body.style.background = b
+    ? `linear-gradient(rgba(15,17,21,.2),rgba(15,17,21,.45)), url("${b}") center/cover fixed`
+    : "";
+}
+function setBg(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    state.settings.bg = ev.target.result;
+    try{ persist(); }catch(err){}
+    applyBg();
+  };
+  r.readAsDataURL(f);
+}
+
+window.addEventListener("resize", render);
+function hideIntro(){ document.getElementById("intro").classList.add("hide"); }
+if(state.settings.bg){ document.getElementById("intro").style.backgroundImage = `linear-gradient(rgba(11,13,17,.7),rgba(11,13,17,.9)), url("${state.settings.bg}") center/cover`; }
+setTimeout(hideIntro, 4000);
+
+load(); applyBg(); render();
+</script>
+</body>
+</html>
